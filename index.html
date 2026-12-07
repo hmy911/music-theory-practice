@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音樂班樂理聽音練習</title>
+<style>
+:root{--bg:#fbf7f2;--card:#fff;--ink:#2b2433;--sub:#7a7085;--line:#e6dfd6;--main:#7b5cd6;--mainInk:#fff;--ok:#2e9e5b;--okBg:#e3f6ea;--bad:#d64545;--badBg:#fde8e8}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1720;--card:#272130;--ink:#f1ecf7;--sub:#a69bb5;--line:#3a3245;--main:#9b82ee;--mainInk:#1b1720;--ok:#58d08a;--okBg:#1f3a2a;--bad:#ff7b7b;--badBg:#43232a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.5}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px}
+.sub{color:var(--sub);font-size:14px;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+button{font:inherit;color:inherit;cursor:pointer}
+.big{display:block;width:100%;text-align:left;padding:14px 16px;margin:0 0 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:17px}
+.big small{display:block;color:var(--sub);font-size:13px}
+.big.main{background:var(--main);color:var(--mainInk);border-color:var(--main);font-weight:600}
+.big.main small{color:inherit;opacity:.85}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:15px}
+.top{display:flex;justify-content:space-between;color:var(--sub);font-size:14px;margin-bottom:8px}
+.q{font-size:19px;font-weight:600;margin:4px 0 10px}
+.staff{background:#fff;border-radius:10px;padding:4px;margin:8px 0}
+@media (prefers-color-scheme:dark){.staff{background:#fff}}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.opt{padding:14px 8px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-size:20px;text-align:center}
+.opt.ok{border-color:var(--ok);background:var(--okBg)}
+.opt.bad{border-color:var(--bad);background:var(--badBg)}
+.opt:disabled{cursor:default}
+.play{padding:12px 18px;border-radius:12px;border:none;background:var(--main);color:var(--mainInk);font-size:18px;font-weight:600;margin:4px 8px 4px 0}
+.fb{margin-top:12px;padding:12px;border-radius:12px;font-size:16px}
+.fb.ok{background:var(--okBg)} .fb.bad{background:var(--badBg)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;width:90px}
+.bar i{display:block;height:100%;background:var(--ok)}
+a.back{color:var(--sub);font-size:14px;text-decoration:none;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="vexflow.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const rand=n=>Math.floor(Math.random()*n);
+const pick=a=>a[rand(a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ---------- 音高 ---------- */
+const L='CDEFGAB',LS=[0,2,4,5,7,9,11];
+const mk=(l,acc,oct)=>({l,acc,oct});
+const midi=p=>12*(p.oct+1)+LS[p.l]+p.acc;
+const natMidi=(l,oct)=>12*(oct+1)+LS[l];
+const SYM={'-2':'𝄫','-1':'♭','0':'','1':'♯','2':'𝄪'};
+const nm=p=>L[p.l]+SYM[p.acc];
+const VACC={'-2':'bb','-1':'b','1':'#','2':'##','0':'n'};
+const vkey=p=>L[p.l].toLowerCase()+'/'+p.oct;
+const same=(a,b)=>a.l===b.l&&a.acc===b.acc;
+function stepTo(p,dl,semis){ // 字母移動 dl(+1/-1),半音數 semis(帶方向)
+  let l=p.l+dl,oct=p.oct; if(l>6){l-=7;oct++} if(l<0){l+=7;oct--}
+  const acc=midi(p)+semis-natMidi(l,oct); return mk(l,acc,oct);
+}
+const KEYS=[
+ {n:'C',l:0,a:0,vf:'C',s:0},{n:'G',l:4,a:0,vf:'G',s:1},{n:'D',l:1,a:0,vf:'D',s:2},{n:'A',l:5,a:0,vf:'A',s:3},
+ {n:'E',l:2,a:0,vf:'E',s:4},{n:'F',l:3,a:0,vf:'F',s:-1},{n:'降B',l:6,a:-1,vf:'Bb',s:-2},{n:'降E',l:2,a:-1,vf:'Eb',s:-3},{n:'降A',l:5,a:-1,vf:'Ab',s:-4}];
+const keyName=k=>k.n+'大調';
+const sigText=s=>s===0?'沒有升降記號':Math.abs(s)+(s>0?' 個升記號 ♯':' 個降記號 ♭');
+const SO='FCGDAEB',FO='BEADGCF';
+function accOfLetter(k,l){const c=L[l];if(k.s>0)return SO.slice(0,k.s).includes(c)?1:0;if(k.s<0)return FO.slice(0,-k.s).includes(c)?-1:0;return 0}
+const MAJ=[0,2,4,5,7,9,11,12];
+function scale(k,oct,down){
+  const t=natMidi(k.l,oct)+k.a,arr=[];
+  for(let i=0;i<8;i++){const l=(k.l+i)%7,o=oct+Math.floor((k.l+i)/7);arr.push(mk(l,t+MAJ[i]-natMidi(l,o),o))}
+  return down?arr.reverse():arr;
+}
+
+/* ---------- 畫譜 ---------- */
+function sn(p,dur,clef,showAcc=true){
+  const VF=Vex.Flow;
+  const n=new VF.StaveNote({clef,keys:[vkey(p)],duration:dur});
+  if(showAcc&&p.acc!==0)n.addModifier(new VF.Accidental(VACC[p.acc]),0);
+  return n;
+}
+function drawStaff(el,o){
+  const VF=Vex.Flow,w=o.w||420,h=o.h||140;
+  const box=document.createElement('div');box.className='staff';el.appendChild(box);
+  const r=new VF.Renderer(box,VF.Renderer.Backends.SVG);r.resize(w,h);
+  const ctx=r.getContext();
+  const st=new VF.Stave(4,24,w-10);
+  if(o.clef)st.addClef(o.clef);
+  if(o.keySig)st.addKeySignature(o.keySig);
+  if(o.timeSig)st.addTimeSignature(o.timeSig);
+  st.setContext(ctx).draw();
+  if(o.notes&&o.notes.length)VF.Formatter.FormatAndDraw(ctx,st,o.notes);
+  (o.beams||[]).forEach(b=>b.setContext(ctx).draw());
+  if(o.post)o.post(ctx,st);
+  const svg=box.querySelector('svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.style.width='100%';svg.style.height='auto';svg.removeAttribute('width');svg.removeAttribute('height');
+}
+
+/* ---------- 聲音 ---------- */
+let AC=null;
+function ac(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+function tone(m,t,d){
+  const a=ac(),f=440*Math.pow(2,(m-69)/12),g=a.createGain(),o1=a.createOscillator(),o2=a.createOscillator();
+  o1.type='triangle';o2.type='sine';o1.frequency.value=f;o2.frequency.value=f*2;
+  const g2=a.createGain();g2.gain.value=.25;o2.connect(g2);g2.connect(g);o1.connect(g);g.connect(a.destination);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.28,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o1.start(t);o2.start(t);o1.stop(t+d+.05);o2.stop(t+d+.05);
+}
+function playSeq(list){ // list of {m:[...],at,d}
+  const a=ac(),t0=a.currentTime+.05;list.forEach(e=>e.m.forEach(m=>tone(m,t0+e.at,e.d)));
+}
+
+/* ---------- 題型 ---------- */
+const TYPES={};
+const def=(id,group,name,gen)=>TYPES[id]={id,group,name,gen};
+
+def('keysig','theory','看調號,說出大調',()=>{
+  const k=pick(KEYS),clef=pick(['treble','bass']);
+  const opts=shuffle([k,...shuffle(KEYS.filter(x=>x!==k)).slice(0,3)]);
+  return{prompt:'這個調號是什麼大調?',
+    show:el=>drawStaff(el,{clef,keySig:k.vf,w:260,h:130}),
+    options:opts.map(keyName),answer:opts.indexOf(k),
+    explain:`${keyName(k)}:${sigText(k.s)}。`};
+});
+def('sigcount','theory','大調有幾個升降記號',()=>{
+  const k=pick(KEYS),all=KEYS.map(x=>x.s),opts=shuffle([k.s,...shuffle(all.filter(s=>s!==k.s)).slice(0,3)]);
+  return{prompt:`${keyName(k)}的調號是?`,options:opts.map(s=>s===0?'無':Math.abs(s)+(s>0?'♯':'♭')),answer:opts.indexOf(k.s),
+    show:null,after:el=>drawStaff(el,{clef:'treble',keySig:k.vf,w:260,h:130}),
+    explain:`${keyName(k)}:${sigText(k.s)}。`};
+});
+def('accidental','theory','這個音要不要升降',()=>{
+  const k=pick(KEYS.filter(x=>x.s!==0)),l=rand(7),a=accOfLetter(k,l);
+  const opts=['♯ 升','♭ 降','不用加'];
+  return{prompt:`在${keyName(k)}裡,「${L[l]}」音要加什麼記號?`,options:opts,answer:a===1?0:a===-1?1:2,show:null,
+    after:el=>drawStaff(el,{clef:'treble',keySig:k.vf,w:260,h:130}),
+    explain:`${keyName(k)}:${sigText(k.s)}。${a?L[l]+(a>0?'要升':'要降'):L[l]+'不用加'}。`};
+});
+def('scalespell','theory','寫音階,第幾個音是?',()=>{
+  const k=pick(KEYS),down=Math.random()<.4,clef=pick(['treble','bass']),oct=clef==='treble'?4:3;
+  const sc=scale(k,oct,down),i=1+rand(6),p=sc[i];
+  const cand=[];[-1,0,1].forEach(a=>cand.push(mk(p.l,a,p.oct)));
+  [-1,1].forEach(d=>{const l=(p.l+d+7)%7,o=p.oct+(p.l+d>6?1:p.l+d<0?-1:0),acc=midi(p)-natMidi(l,o);if(Math.abs(acc)<=1)cand.push(mk(l,acc,o))});
+  const wrong=shuffle(cand.filter(c=>!same(c,p)&&c.acc!==2)).slice(0,3);
+  const opts=shuffle([p,...wrong]);
+  return{prompt:`${keyName(k)}的${down?'下行':'上行'}音階,第 ${i+1} 個音是?`,options:opts.map(nm),answer:opts.findIndex(o=>same(o,p)),show:null,
+    after:el=>drawStaff(el,{clef,w:520,h:140,notes:sc.map(x=>sn(x,'q',clef))}),
+    explain:`${keyName(k)}${down?'下行':'上行'}音階:${sc.map(nm).join(' ')}`};
+});
+def('step','theory','全音、半音往上往下',()=>{
+  for(;;){
+    const clef=pick(['treble','bass']),oct=clef==='treble'?4:3;
+    const p=mk(rand(7),pick([-1,0,0,1]),oct),up=Math.random()<.6,whole=Math.random()<.5;
+    const semis=(whole?2:1)*(up?1:-1),t=stepTo(p,up?1:-1,semis);
+    if(Math.abs(t.acc)>1)continue;
+    const wrongSemis=(whole?1:2)*(up?1:-1),t2=stepTo(p,up?1:-1,wrongSemis);
+    const cand=[];
+    for(const d of [-1,1]){const l=(t.l+d+7)%7,o=t.oct+(t.l+d>6?1:t.l+d<0?-1:0),acc=midi(t)-natMidi(l,o);if(Math.abs(acc)<=1)cand.push(mk(l,acc,o))}
+    [-1,0,1].forEach(a=>cand.push(mk(t.l,a,t.oct)));
+    if(Math.abs(t2.acc)<=1)cand.push(t2);
+    const wrong=[];shuffle(cand).forEach(c=>{if(!same(c,t)&&!wrong.some(w=>same(w,c))&&wrong.length<3)wrong.push(c)});
+    if(wrong.length<3)continue;
+    const opts=shuffle([t,...wrong]);
+    return{prompt:`在指定音${up?'上面':'下面'}的${whole?'全音(大二度)':'半音(小二度)'}是哪個音?`,
+      show:el=>drawStaff(el,{clef,w:260,h:140,notes:[sn(p,'w',clef)]}),
+      options:opts.map(nm),answer:opts.findIndex(o=>same(o,t)),
+      after:el=>drawStaff(el,{clef,w:300,h:140,notes:[sn(p,'q',clef),sn(t,'q',clef)]}),
+      explain:`${nm(p)} ${up?'往上':'往下'}${whole?'全音':'半音'}是 ${nm(t)}。半音和全音都要換音名(字母),所以不能用同音異名。`};
+  }
+});
+def('semitype','theory','自然半音、變化半音',()=>{
+  for(;;){
+    const clef=pick(['treble','bass']),oct=clef==='treble'?4:3,kind=pick(['nat','chr','whole']);
+    const p=mk(rand(7),pick([-1,0,0,1]),oct);let t;
+    if(kind==='chr'){const d=p.acc===1?-1:p.acc===-1?1:pick([-1,1]);t=mk(p.l,p.acc+d,oct);if(Math.random()<.5){}}
+    else t=stepTo(p,1,kind==='nat'?1:2);
+    if(Math.abs(t.acc)>1)continue;
+    const opts=['自然半音','變化半音','全音(大二度)'],ans=kind==='nat'?0:kind==='chr'?1:2;
+    const first=Math.random()<.5&&kind==='chr'?[t,p]:[p,t];
+    return{prompt:'這兩個音的關係是?',show:el=>drawStaff(el,{clef,w:300,h:140,notes:first.map(x=>sn(x,'q',clef))}),
+      options:opts,answer:ans,
+      explain:ans===0?'音名(字母)不同、距離一個半音 → 自然半音(小二度)。':ans===1?'音名(字母)相同、只加了升或降記號 → 變化半音。':'音名不同、距離兩個半音 → 全音(大二度)。'};
+  }
+});
+def('timesig','theory','看節奏,填拍號',()=>{
+  const VF=Vex.Flow,sigs=['2/4','3/4','4/4','6/8'],sig=pick(sigs);
+  const simple=[['q'],['q'],['8','8'],['8','8'],['16','16','16','16'],['8','16','16'],['16','16','8'],['qr']];
+  const comp=[['qd'],['8','8','8'],['q','8'],['8','q'],['8','8','8'],['qdr'],['8r','8','8']];
+  const nb={'2/4':2,'3/4':3,'4/4':4,'6/8':2}[sig],pool=sig==='6/8'?comp:simple;
+  const ps=['c/5','d/5','e/5','g/4','a/4','b/4','f/5'],notes=[],beams=[];
+  for(let u=0;u<nb;u++){
+    const unit=pick(pool),grp=[];let rests=false;
+    unit.forEach(d=>{
+      const rest=d.endsWith('r'),dur=d,n=new VF.StaveNote({clef:'treble',keys:[rest?'b/4':pick(ps)],duration:dur});
+      if(d.startsWith('qd'))VF.Dot.buildAndAttach([n],{all:true});
+      if(rest)rests=true;notes.push(n);grp.push(n);
+    });
+    if(grp.length>1&&!rests&&unit.every(d=>d==='8'||d==='16'))beams.push(new VF.Beam(grp));
+  }
+  const opts=sigs;
+  return{prompt:'這一小節是填滿的,應該用哪一個拍號?',
+    show:el=>drawStaff(el,{clef:'treble',w:360,h:140,notes,beams}),
+    options:opts,answer:opts.indexOf(sig),
+    explain:sig==='6/8'?'6/8 是複拍子:每拍是附點四分音符,一小節 2 拍,八分音符三個一組。':`${sig}:${nb} 拍,每拍是四分音符;八分音符兩個一組。`};
+});
+
+/* 聽音 */
+const IVL=[[2,'大二度'],[3,'小三度'],[4,'大三度'],[5,'純四度'],[7,'純五度'],[12,'八度']];
+def('hear_ivl','listen','聽音程',()=>{
+  const [s,name]=pick(IVL),root=55+rand(15),mode=pick(['up','down','harm']);
+  const opts=shuffle([[s,name],...shuffle(IVL.filter(x=>x[0]!==s)).slice(0,3)]);
+  const seq=()=>{const a=mode==='down'?root+s:root,b=mode==='down'?root:root+s;
+    return mode==='harm'?[{m:[root,root+s],at:0,d:1.6}]:[{m:[mode==='down'?root+s:root],at:0,d:.9},{m:[mode==='down'?root:root+s],at:.7,d:1.2}]};
+  return{prompt:`聽聽看,這兩個音是什麼音程?(${mode==='harm'?'同時彈':mode==='up'?'先低後高':'先高後低'})`,audio:seq,
+    options:opts.map(o=>o[1]),answer:opts.findIndex(o=>o[0]===s),explain:`${name}(相差 ${s} 個半音)。`};
+});
+def('hear_chord','listen','聽和弦:大還是小',()=>{
+  const root=53+rand(12),major=Math.random()<.5,iv=major?[0,4,7]:[0,3,7];
+  const seq=()=>[{m:iv.map(x=>root+x),at:0,d:1.8},{m:[root],at:2,d:.7},{m:[root+iv[1]],at:2.5,d:.7},{m:[root+7],at:3,d:.9}];
+  return{prompt:'先聽三個音一起彈,再聽一個一個彈。是大三和弦還是小三和弦?',audio:seq,
+    options:['大三和弦(明亮)','小三和弦(暗暗的)'],answer:major?0:1,explain:major?'大三和弦:根音到第三音是大三度(4個半音)。':'小三和弦:根音到第三音是小三度(3個半音)。'};
+});
+def('hear_dir','listen','聽高低',()=>{
+  const a=57+rand(15),dd=pick([-7,-5,-4,-2,-1,1,2,4,5,7,0]),b=a+dd;
+  return{prompt:'第二個音比第一個音…?',audio:()=>[{m:[a],at:0,d:.9},{m:[b],at:.8,d:1.1}],
+    options:['比較高','比較低','一樣高'],answer:dd>0?0:dd<0?1:2,explain:dd>0?'第二個音比較高。':dd<0?'第二個音比較低。':'兩個音一樣高。'};
+});
+def('hear_scale','listen','聽音階:大調還是小調',()=>{
+  const root=57+rand(5),major=Math.random()<.5,iv=major?[0,2,4,5,7,9,11,12]:[0,2,3,5,7,8,10,12];
+  return{prompt:'這個音階是大調還是自然小調?',audio:()=>iv.map((x,i)=>({m:[root+x],at:i*.45,d:.7})),
+    options:['大調','小調'],answer:major?0:1,explain:major?'大調音階:全全半全全全半。':'自然小調音階:全半全全半全全,第三音比較低,聽起來比較暗。'};
+});
+
+/* ---------- 節奏工具 ---------- */
+const DUR={4:'w',3:'hd',2:'h',1.5:'qd',1:'q',0.75:'8d',0.5:'8',0.375:'16d',0.25:'16',0.125:'32'};
+const PS=['c/5','d/5','e/5','g/4','a/4','b/4','f/5'];
+const rnd3=v=>Math.round(v*1000)/1000;
+function mkTick(it){ // it:{v,rest,key,W}
+  const VF=Vex.Flow,d=it.W?'w':DUR[rnd3(it.v)];if(!d)throw new Error('dur '+it.v);
+  const n=new VF.StaveNote({clef:'treble',keys:[it.rest?(d==='w'?'d/5':'b/4'):(it.key||pick(PS))],duration:d+(it.rest?'r':'')});
+  if(d.endsWith('d'))VF.Dot.buildAndAttach([n],{all:true});
+  return n;
+}
+function renderBeats(beats){
+  const VF=Vex.Flow,notes=[],beams=[],ghosts=[];
+  beats.forEach(b=>{
+    const grp=[];
+    b.forEach(it=>{
+      if(it.miss!==undefined){const g=new VF.GhostNote({duration:it.miss==='W'?'w':DUR[rnd3(it.miss)].replace('d','')});ghosts.push(g);notes.push(g);grp.push(null);return}
+      const n=mkTick(it);notes.push(n);grp.push(it.rest||rnd3(it.v)>=1?null:n);
+    });
+    if(grp.length>1&&grp.every(Boolean))beams.push(new VF.Beam(grp));
+  });
+  return{notes,beams,ghosts};
+}
+function drawBeats(el,beats,o={}){
+  const r=renderBeats(beats);
+  drawStaff(el,{clef:o.clef===false?undefined:'treble',timeSig:o.sig,w:o.w||360,h:o.h||140,notes:r.notes,beams:r.beams,
+    post:(ctx,st)=>r.ghosts.forEach(g=>{const x=g.getAbsoluteX(),y=st.getYForLine(1);ctx.save();ctx.setFillStyle('#e0d8f7');ctx.fillRect(x-6,y-4,34,st.getYForLine(3)-y+8);ctx.setFillStyle('#7b5cd6');ctx.setFont('Arial',26,'bold');ctx.fillText('?',x+3,st.getYForLine(3)-4);ctx.restore()})});
+}
+const SIMPLE_P=[[1],[1],[.5,.5],[.5,.5],[.25,.25,.25,.25],[.5,.25,.25],[.25,.25,.5],[.75,.25]];
+const COMP_P=[[1],[1/3,1/3,1/3],[1/3,1/3,1/3],[2/3,1/3],[1/3,2/3]];
+function beatFill(bl,compound,allowRest){
+  const p=pick(compound?COMP_P:SIMPLE_P);
+  if(allowRest&&p.length===1&&Math.random()<.2)return[{v:rnd3(bl),rest:true}];
+  return p.map(f=>({v:rnd3(f*bl),key:pick(PS)}));
+}
+const REST_NAME={W:'全休止符',4:'全休止符',3:'附點二分休止符',2:'二分休止符',1.5:'附點四分休止符',1:'四分休止符',0.5:'八分休止符',0.25:'十六分休止符'};
+const restLabel=spec=>spec.map(v=>REST_NAME[v]).join(' + ');
+const restItems=spec=>spec.map(v=>v==='W'?{W:true,rest:true,v:4}:{v,rest:true});
+
+def('restfill','theory','補休止符',()=>{
+  const sig=pick(['2/4','3/4','4/4','6/8','6/8']),num=+sig[0],compound=sig==='6/8',nb=compound?2:num,bl=compound?1.5:1;
+  const cases=compound?['beat','e2','e1','e1','bar']:(num===4?['one','half','h12','h34','q23','q23','bar']:['one','half','half','bar']);
+  const c=pick(cases);let beats=Array.from({length:nb},()=>beatFill(bl,compound,false)),ans,pool,ex;
+  const i=rand(nb);
+  switch(c){
+    case'one':beats[i]=[{miss:1}];ans=[1];pool=[[.5],[2],[1.5]];ex='少一拍 → 四分休止符。';break;
+    case'half':beats[i]=Math.random()<.5?[{miss:.5},{v:.5,key:pick(PS)}]:[{v:.5,key:pick(PS)},{miss:.5}];ans=[.5];pool=[[1],[.25],[2]];ex='這一拍只少半拍 → 八分休止符。';break;
+    case'bar':beats=[[{miss:'W'}]];ans=['W'];pool=[[1],[.5],[1.5]];ex='整小節都休息 → 一律用全休止符(不管是幾拍子)。';break;
+    case'h12':beats.splice(0,2,[{miss:2}]);ans=[2];pool=[[1],['W'],[1.5]];ex='4/4 的第 1、2 拍一起休息 → 二分休止符。';break;
+    case'h34':beats.splice(2,2,[{miss:2}]);ans=[2];pool=[[1],['W'],[1.5]];ex='4/4 的第 3、4 拍一起休息 → 二分休止符。';break;
+    case'q23':beats.splice(1,2,[{miss:2}]);ans=[1,1];pool=[[2],[1],['W']];ex='4/4 的第 2、3 拍不能用二分休止符(會跨過小節中間),要寫兩個四分休止符。';break;
+    case'beat':beats[i]=[{miss:1.5}];ans=[1.5];pool=[[1],[2],[.5]];ex='6/8 一拍是附點四分音符;少一整拍 → 附點四分休止符。';break;
+    case'e2':beats[i]=Math.random()<.5?[{v:.5,key:pick(PS)},{miss:1}]:[{miss:1},{v:.5,key:pick(PS)}];ans=[1];pool=[[.5],[1.5],[2]];ex='6/8 這一拍有一個八分音符,還少兩個八分的長度 → 四分休止符。';break;
+    case'e1':beats[i]=Math.random()<.5?[{v:1,key:pick(PS)},{miss:.5}]:[{miss:.5},{v:1,key:pick(PS)}];ans=[.5];pool=[[1],[.25],[1.5]];ex='6/8 這一拍已經有四分音符,只少一個八分 → 八分休止符。';break;
+  }
+  const opts=shuffle([ans,...pool]);
+  const filled=beats.map(b=>b.flatMap(it=>it.miss!==undefined?restItems(ans):[it]));
+  return{prompt:`${sig} 拍子:問號的地方應該放什麼休止符?`,
+    show:el=>drawBeats(el,beats,{sig}),
+    options:opts.map(restLabel),answer:opts.indexOf(ans),
+    optRender:opts.map(s=>el=>drawStaff(el,{w:150,h:95,notes:restItems(s).map(mkTick)})),
+    after:el=>drawBeats(el,filled,{sig}),explain:ex};
+});
+
+def('rewrite','theory','小一倍/大一倍重寫',()=>{
+  for(;;){
+    const half=Math.random()<.5,sig=pick(half?['2/4','3/4','4/4','6/4','3/2','6/8']:['2/4','3/4','4/4','6/8','3/8','2/8']);
+    const [num,den]=sig.split('/').map(Number),compound=num===6,nb=compound?2:num,bl=(compound?3:1)*4/den;
+    const beats=Array.from({length:nb},()=>beatFill(bl,compound,true));
+    const f=half?.5:2,sc=(bs,k)=>bs.map(b=>b.map(it=>({...it,v:rnd3(it.v*k)})));
+    const ok=bs=>bs.every(b=>b.every(it=>DUR[rnd3(it.v)]));
+    const right=sc(beats,f),opp=sc(beats,1/f);
+    if(!ok(beats)||!ok(right))continue;
+    const newSig=`${num}/${half?den*2:den/2}`,oppDen=half?den/2:den*2;
+    const cand=[{b:right,s:newSig,ok:1},{b:right,s:sig},{b:beats,s:newSig}];
+    if(ok(opp)&&oppDen>=2&&oppDen<=16)cand.push({b:opp,s:`${num}/${oppDen}`});else cand.push({b:sc(beats,f*f),s:newSig});
+    if(!ok(cand[3].b))continue;
+    const opts=shuffle(cand),L4='ABCD';
+    return{prompt:`把這一小節用「${half?'小一倍':'大一倍'}」的音符重寫(拍數不變),哪一個是對的?`,
+      show:el=>drawBeats(el,beats,{sig}),oneCol:true,
+      options:opts.map((_,i)=>L4[i]),answer:opts.findIndex(o=>o.ok),
+      optRender:opts.map(o=>el=>drawBeats(el,o.b,{sig:o.s,h:120})),
+      explain:`${half?'小一倍':'大一倍'}:每個音符時值${half?'減半(♩ 變 ♪)':'加倍(♪ 變 ♩)'},拍號下面的數字${half?'乘 2':'除以 2'}:${sig} → ${newSig}。上面的數字不變。`};
+  }
+});
+
+const GROUPS={all:'混合',theory:'樂理',listen:'聽音'};
+
+/* ---------- 紀錄 ---------- */
+function loadStats(){try{return JSON.parse(localStorage.getItem('mt_stats')||'{}')}catch(e){return{}}}
+function saveStats(s){try{localStorage.setItem('mt_stats',JSON.stringify(s))}catch(e){}}
+
+/* ---------- 介面 ---------- */
+let S=null;
+function home(){
+  S=null;const st=loadStats();
+  $('#app').innerHTML=`<h1>🎼 音樂班樂理聽音練習</h1><p class="sub">每次 10 題,答錯的題型之後會多出現。</p>
+  <button class="big main" data-g="all">混合練習<small>樂理 + 聽音,常錯的題型出現比較多</small></button>
+  <button class="big" data-g="theory">只練樂理<small>調號、音階、全音半音、自然/變化半音、拍號</small></button>
+  <button class="big" data-g="listen">只練聽音<small>音程、和弦、高低、大小調(請開聲音)</small></button>
+  <div class="card"><b>指定題型</b><div class="chips" style="margin-top:8px">${Object.values(TYPES).map(t=>`<button class="chip" data-t="${t.id}">${t.name}</button>`).join('')}</div></div>
+  <div class="card"><b>各題型正確率</b>${Object.values(TYPES).map(t=>{const x=st[t.id]||{r:0,w:0},n=x.r+x.w,p=n?Math.round(x.r/n*100):0;return`<div class="row"><span>${t.name}</span><span style="display:flex;gap:8px;align-items:center"><span class="bar"><i style="width:${p}%"></i></span><span style="width:70px;text-align:right;color:var(--sub)">${n?p+'% ('+n+')':'尚未練習'}</span></span></div>`}).join('')}</div>`;
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>start({group:b.dataset.g}));
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>start({type:b.dataset.t}));
+}
+function start(cfg){
+  S={cfg,i:0,n:10,right:0,log:[],byType:{}};next();
+}
+function chooseType(){
+  if(S.cfg.type)return S.cfg.type;
+  const st=loadStats(),ids=Object.values(TYPES).filter(t=>S.cfg.group==='all'||t.group===S.cfg.group).map(t=>t.id);
+  const pool=[];ids.forEach(id=>{const x=st[id]||{r:0,w:0},n=x.r+x.w,wr=n?x.w/n:.5,wt=1+Math.round(wr*4);for(let k=0;k<wt;k++)pool.push(id)});
+  return pick(pool);
+}
+function next(){
+  if(S.i>=S.n)return result();
+  const t=TYPES[chooseType()];let q;
+  try{q=t.gen()}catch(e){console.error(e);return next()}
+  S.q=q;S.t=t;S.i++;
+  const app=$('#app');
+  app.innerHTML=`<a class="back" id="bk">← 回首頁</a><div class="top"><span>${t.name}</span><span>${S.i} / ${S.n}</span></div><div class="card"><div class="q">${q.prompt}</div><div id="vis"></div><div id="aud"></div><div class="opts" id="opts"></div><div id="fb"></div><div id="aft"></div></div>`;
+  $('#bk').onclick=home;
+  if(q.show)q.show($('#vis'));
+  if(q.audio){const pb=document.createElement('button');pb.className='play';pb.textContent='▶ 播放';pb.onclick=()=>playSeq(q.audio());$('#aud').appendChild(pb);}
+  if(q.oneCol)$('#opts').style.gridTemplateColumns='1fr';
+  q.options.forEach((o,i)=>{const b=document.createElement('button');b.className='opt';b.onclick=()=>answer(i);$('#opts').appendChild(b);
+    if(q.optRender){b.style.padding='6px';b.style.fontSize='15px';q.optRender[i](b);const t=document.createElement('div');t.textContent=o;b.appendChild(t)}else b.textContent=o});
+  if(q.audio)setTimeout(()=>{try{playSeq(q.audio())}catch(e){}},200);
+}
+function answer(i){
+  const q=S.q,ok=i===q.answer,st=loadStats(),x=st[S.t.id]||(st[S.t.id]={r:0,w:0});
+  ok?x.r++:x.w++;saveStats(st);
+  const bt=S.byType[S.t.id]||(S.byType[S.t.id]={r:0,w:0});ok?bt.r++:bt.w++;
+  if(ok)S.right++;else S.log.push({t:S.t.name,p:q.prompt,a:q.options[q.answer],e:q.explain});
+  document.querySelectorAll('.opt').forEach((b,j)=>{b.disabled=true;if(j===q.answer)b.classList.add('ok');else if(j===i)b.classList.add('bad')});
+  $('#fb').innerHTML=`<div class="fb ${ok?'ok':'bad'}">${ok?'✅ 答對了!':'❌ 正確答案:'+q.options[q.answer]}<br>${q.explain}</div>`;
+  if(q.after)q.after($('#aft'));
+  const nb=document.createElement('button');nb.className='big main';nb.style.marginTop='12px';nb.textContent=S.i>=S.n?'看結果':'下一題 →';nb.onclick=next;$('#aft').appendChild(nb);
+  nb.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function result(){
+  $('#app').innerHTML=`<h1>完成!${S.right} / ${S.n}</h1><p class="sub">${S.right>=9?'太棒了!':S.right>=7?'不錯喔,再複習錯的題。':'沒關係,看一下錯的再練一次。'}</p>
+  ${S.log.length?`<div class="card"><b>答錯的題目</b>${S.log.map(l=>`<div class="row" style="display:block"><div style="color:var(--sub);font-size:13px">${l.t}</div>${l.p}<br><b>答案:${l.a}</b><div style="color:var(--sub);font-size:14px">${l.e}</div></div>`).join('')}</div>`:''}
+  <button class="big main" id="again">再練一次</button><button class="big" id="hm">回首頁</button>`;
+  $('#again').onclick=()=>start(S.cfg);$('#hm').onclick=home;
+}
+function boot(){if(!window.Vex){$('#app').innerHTML='<p>譜面元件載入失敗,請確認網路連線後重新整理。</p>';return}home()}
+window.addEventListener('load',boot);
+</script>
+</body>
+</html>
