@@ -101,6 +101,20 @@ function drawStaff(el,o){
 /* ---------- 聲音 ---------- */
 let AC=null;
 function ac(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
+/* iPad/iPhone:第一次點畫面時解鎖聲音,並讓靜音鍵開著也能出聲 */
+let unlocked=false,silentEl=null;
+function silentWav(){const n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function unlockAudio(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{const a=ac();const src=a.createBufferSource();src.buffer=a.createBuffer(1,1,22050);src.connect(a.destination);src.start(0)}catch(e){}
+  try{if(!silentEl){silentEl=document.createElement('audio');silentEl.setAttribute('playsinline','');silentEl.loop=true;silentEl.src=silentWav()}
+    const p=silentEl.play();if(p&&p.catch)p.catch(()=>{})}catch(e){}
+  if(AC&&AC.state==='running')unlocked=true;
+}
+['pointerdown','touchend','click','keydown'].forEach(t=>document.addEventListener(t,()=>{if(!unlocked)unlockAudio()},{capture:true}));
 function tone(m,t,d){
   const a=ac(),f=440*Math.pow(2,(m-69)/12),g=a.createGain(),o1=a.createOscillator(),o2=a.createOscillator();
   o1.type='triangle';o2.type='sine';o1.frequency.value=f;o2.frequency.value=f*2;
@@ -354,7 +368,7 @@ function next(){
   app.innerHTML=`<a class="back" id="bk">← 回首頁</a><div class="top"><span>${t.name}</span><span>${S.i} / ${S.n}</span></div><div class="card"><div class="q">${q.prompt}</div><div id="vis"></div><div id="aud"></div><div class="opts" id="opts"></div><div id="fb"></div><div id="aft"></div></div>`;
   $('#bk').onclick=home;
   if(q.show)q.show($('#vis'));
-  if(q.audio){const pb=document.createElement('button');pb.className='play';pb.textContent='▶ 播放';pb.onclick=()=>playSeq(q.audio());$('#aud').appendChild(pb);}
+  if(q.audio){const pb=document.createElement('button');pb.className='play';pb.textContent='▶ 播放';pb.onclick=()=>playSeq(q.audio());$('#aud').appendChild(pb);const tip=document.createElement('span');tip.style.cssText='color:var(--sub);font-size:13px';tip.textContent='聽不到?把音量調大再按一次播放';$('#aud').appendChild(tip);}
   if(q.oneCol)$('#opts').style.gridTemplateColumns='1fr';
   q.options.forEach((o,i)=>{const b=document.createElement('button');b.className='opt';b.onclick=()=>answer(i);$('#opts').appendChild(b);
     if(q.optRender){b.style.padding='6px';b.style.fontSize='15px';q.optRender[i](b);const t=document.createElement('div');t.textContent=o;b.appendChild(t)}else b.textContent=o});
